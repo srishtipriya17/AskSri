@@ -49,3 +49,83 @@
   flex-direction: column;
   background-color: var(--bg-main);
 }
+
+
+
+/* Responsive Layout */
+@media (max-width: 768px) {
+  .sidebar {
+    width: 200px;
+    padding: 18px 12px;
+  }
+
+  .chat-window {
+    padding: 18px 15px;
+  }
+
+  .chat-header {
+    gap: 8px;
+  }
+
+  .message {
+    max-width: 90%;
+    font-size: 14px;
+  }
+}
+
+@media (max-width: 500px) {
+  .sidebar {
+    width: 70px;
+    padding: 18px 8px;
+  }
+
+  .sidebar-logo {
+    font-size: 18px;
+  }
+
+  .new-chat-btn {
+    font-size: 0;
+    justify-content: center;
+  }
+
+  .new-chat-btn span {
+    font-size: 22px;
+  }
+
+  .history-heading,
+  .empty-history,
+  .chat-title,
+  .theme-toggle-btn,
+  .user-info {
+    display: none;
+  }
+
+  .chat-item {
+    justify-content: center;
+    padding: 12px 5px;
+  }
+
+  .sidebar-footer {
+    justify-content: center;
+  }
+
+  .chat-window {
+    padding: 12px 8px;
+  }
+
+  .welcome-section {
+    padding: 12px 5px;
+  }
+
+  .welcome-section h1 {
+    font-size: 24px;
+  }
+
+  .welcome-section p {
+    font-size: 13px;
+  }
+
+  .suggestion-grid {
+    grid-template-columns: 1fr;
+  }
+}

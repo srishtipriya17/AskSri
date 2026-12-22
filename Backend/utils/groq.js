@@ -1,7 +1,8 @@
 
 import "dotenv/config";
 
-const getGroqResponse = async (message) => {
+// Get AI response from Groq
+const getGroqResponse = async (message, signal) => {
   try {
     const response = await fetch(
       "https://api.groq.com/openai/v1/chat/completions",
@@ -20,18 +21,28 @@ const getGroqResponse = async (message) => {
             },
           ],
         }),
+
+        // Pass signal to cancel the Groq API request
+        signal,
       }
     );
 
     const data = await response.json();
 
     if (!response.ok) {
-      throw new Error(data.error?.message || "Groq API request failed");
+      throw new Error(
+        data.error?.message || "Groq API request failed"
+      );
     }
 
-    return data.choices[0].message.content; //reply from Groq API
+    return data.choices[0].message.content;
 
   } catch (error) {
+    // Don't log cancellation as a normal API error
+    if (error.name === "AbortError") {
+      throw error;
+    }
+
     console.log("Groq API Error:", error);
     throw error;
   }

@@ -7,10 +7,28 @@ function Sidebar({
   chats = [],
   activeThreadId,
   onNewChat,
-  onSelectChat
+  onSelectChat,
+  onDeleteChat,
 }) {
-
   const { theme, toggleTheme } = useContext(MyContext);
+
+  // Delete chat after user confirmation
+  const handleDelete = async (event, threadId) => {
+    // Prevent the delete button from selecting the chat
+    event.stopPropagation();
+
+    const confirmDelete = window.confirm(
+      "Are you sure you want to delete this chat?"
+    );
+
+    if (!confirmDelete) return;
+
+    try {
+      await onDeleteChat(threadId);
+    } catch (error) {
+      alert("Unable to delete chat. Please try again.");
+    }
+  };
 
   return (
     <div className={`sidebar ${theme}`}>
@@ -22,19 +40,14 @@ function Sidebar({
       </div>
 
       {/* New Chat Button */}
-      <button
-        className="new-chat-btn"
-        onClick={onNewChat}
-      >
+      <button className="new-chat-btn" onClick={onNewChat}>
         <span>+</span>
         New Chat
       </button>
 
       {/* Chat History */}
       <div className="chat-history">
-        <h4 className="history-heading">
-          Recent Chats
-        </h4>
+        <h4 className="history-heading">Recent Chats</h4>
 
         {chats.length === 0 ? (
           <p className="empty-history">
@@ -42,7 +55,7 @@ function Sidebar({
           </p>
         ) : (
           chats.map((chat) => (
-            <button
+            <div
               key={chat.threadId}
               className={`chat-item ${
                 activeThreadId === chat.threadId ? "active" : ""
@@ -50,8 +63,23 @@ function Sidebar({
               onClick={() => onSelectChat(chat.threadId)}
             >
               <span className="chat-icon">◷</span>
-              <span className="chat-title">{chat.title}</span>
-            </button>
+
+              <span className="chat-title">
+                {chat.title}
+              </span>
+
+              {/* Delete Button */}
+              <button
+                className="delete-chat-btn"
+                title="Delete chat"
+                aria-label={`Delete ${chat.title}`}
+                onClick={(event) =>
+                  handleDelete(event, chat.threadId)
+                }
+              >
+                🗑
+              </button>
+            </div>
           ))
         )}
       </div>
@@ -73,7 +101,6 @@ function Sidebar({
           <p>Personal Account</p>
         </div>
       </div>
-
     </div>
   );
 }

@@ -9,12 +9,24 @@ import ChatWindow from "./components/ChatWindow";
 import Chat from "./components/Chat";
 
 function App() {
-
-  const { theme } = useContext(MyContext);
+  const {
+    theme,
+    chats,
+    activeThreadId,
+    newChat,
+    selectChat,
+    deleteChat,
+  } = useContext(MyContext);
 
   return (
     <div className={`app ${theme}`}>
-      <Sidebar />
+      <Sidebar
+        chats={chats}
+        activeThreadId={activeThreadId}
+        onNewChat={newChat}
+        onSelectChat={selectChat}
+        onDeleteChat={deleteChat}
+      />
 
       <div className="main-container">
         <ChatWindow />

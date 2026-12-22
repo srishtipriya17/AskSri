@@ -6,13 +6,21 @@ import mongoose from "mongoose";
 import chatRoutes from "./routes/chat.js";
 
 const app = express();
-const PORT = 8080;
+
+// Use the port provided by Render during deployment.
+// Use 8080 when running the project locally.
+const PORT = process.env.PORT || 8080;
 
 // Middlewares
 app.use(express.json());
 app.use(cors());
 
-// Routes
+// Test route to check whether the backend is running
+app.get("/", (req, res) => {
+  res.send("AskSri Backend is running!");
+});
+
+// API Routes
 app.use("/api", chatRoutes);
 
 // Database connection
@@ -22,16 +30,22 @@ const connectDB = async () => {
     console.log("Connected to MongoDB");
   } catch (error) {
     console.log("Error connecting to MongoDB:", error);
+    throw error;
   }
 };
 
 // Start server
 const startServer = async () => {
-  await connectDB();
+  try {
+    await connectDB();
 
-  app.listen(PORT, () => {
-    console.log(`Server is running on port ${PORT}`);
-  });
+    app.listen(PORT, () => {
+      console.log(`Server is running on port ${PORT}`);
+    });
+  } catch (error) {
+    console.log("Failed to start server:", error);
+    process.exit(1);
+  }
 };
 
 startServer();

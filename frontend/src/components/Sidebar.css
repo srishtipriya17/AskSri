@@ -198,3 +198,45 @@
   color: var(--text-secondary);
   margin: 0;
 }
+
+
+/* Chat item layout */
+.chat-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  cursor: pointer;
+}
+
+/* Chat title takes available space */
+.chat-title {
+  flex: 1;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+/* Delete button */
+.delete-chat-btn {
+  border: none;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+  padding: 5px;
+  border-radius: 5px;
+  opacity: 0;
+  transition: 0.2s ease;
+}
+
+/* Show delete button when hovering over a chat */
+.chat-item:hover .delete-chat-btn,
+.chat-item.active .delete-chat-btn {
+  opacity: 1;
+}
+
+/* Delete button hover effect */
+.delete-chat-btn:hover {
+  background: rgba(255, 70, 70, 0.15);
+  color: #ff4d4d;
+}
