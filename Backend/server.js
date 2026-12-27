@@ -14,8 +14,18 @@ const PORT = process.env.PORT || 8080;
 
 // Middlewares
 app.use(express.json());
-app.use(cors());
+const allowedOrigins = [
+  "http://localhost:5173",
+  process.env.FRONTEND_URL,
+].filter(Boolean);
 
+app.use(
+  cors({
+    origin: allowedOrigins,
+    methods: ["GET", "POST", "PUT", "DELETE"],
+    allowedHeaders: ["Content-Type", "Authorization"],
+  })
+);
 // Test route to check whether the backend is running
 app.get("/", (req, res) => {
   res.send("AskSri Backend is running!");

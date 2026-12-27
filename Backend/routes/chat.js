@@ -4,7 +4,7 @@ import { v4 as uuidv4 } from "uuid";
 
 import Thread from "../models/thread.js";
 import getGroqResponse from "../utils/groq.js";
-import authMiddleware from "../middleware/authMiddleware.js";
+import authMiddleware from "../middleware/authmiddleware.js";
 
 const router = express.Router();
 
