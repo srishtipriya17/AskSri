@@ -1,41 +1,54 @@
+
 import mongoose from "mongoose";
 
+// Message Schema
 const MessageSchema = new mongoose.Schema({
-    role: {
-        type: String,
-        enum: ["user", "assistant"],
-        required: true
-    },
-    content: {
-        type: String,
-        required: true
-    },
-    timestamp: {
-        type: Date,
-        default: Date.now
-    }
+  role: {
+    type: String,
+    enum: ["user", "assistant"],
+    required: true,
+  },
+  content: {
+    type: String,
+    required: true,
+  },
+  timestamp: {
+    type: Date,
+    default: Date.now,
+  },
 });
 
+// Thread Schema
 const ThreadSchema = new mongoose.Schema({
-    threadId: {
-        type: String,
-        required: true,
-        unique: true
-    },
-    title: {
-        type: String,
-        default: "New Chat"
-    },
-    messages: [MessageSchema],
-    createdAt: {
-        type: Date,
-        default: Date.now
-    },
-    updatedAt: {
-        type: Date,
-        default: Date.now
-    }
+  threadId: {
+    type: String,
+    required: true,
+    unique: true,
+  },
+
+  // Connect each chat with its owner
+  userId: {
+    type: mongoose.Schema.Types.ObjectId,
+    ref: "User",
+    default: null,
+  },
+
+  title: {
+    type: String,
+    default: "New Chat",
+  },
+
+  messages: [MessageSchema],
+
+  createdAt: {
+    type: Date,
+    default: Date.now,
+  },
+
+  updatedAt: {
+    type: Date,
+    default: Date.now,
+  },
 });
 
 export default mongoose.model("Thread", ThreadSchema);
-

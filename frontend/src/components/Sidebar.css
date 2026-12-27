@@ -240,3 +240,29 @@
   background: rgba(255, 70, 70, 0.15);
   color: #ff4d4d;
 }
+
+.logout-btn {
+  background: transparent;
+  border: none;
+  color: inherit;
+  font-size: 22px;
+  cursor: pointer;
+  padding: 8px;
+  border-radius: 8px;
+  transition: background 0.2s ease;
+}
+
+.logout-btn:hover {
+  background: rgba(128, 128, 128, 0.2);
+}
+
+.user-info {
+  min-width: 0;
+  flex: 1;
+}
+
+.user-info p {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

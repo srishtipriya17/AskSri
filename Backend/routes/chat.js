@@ -4,78 +4,117 @@ import { v4 as uuidv4 } from "uuid";
 
 import Thread from "../models/thread.js";
 import getGroqResponse from "../utils/groq.js";
+import authMiddleware from "../middleware/authMiddleware.js";
 
 const router = express.Router();
+
+// Protect all chat routes
+router.use(authMiddleware);
 
 // Test route - Create a new thread
 router.post("/test", async (req, res) => {
   try {
     const thread = new Thread({
       threadId: uuidv4(),
-      title: "Testing New Thread"
+      title: "Testing New Thread",
+      userId: req.userId,
     });
 
     const response = await thread.save();
-
     res.status(201).json(response);
-
   } catch (err) {
     console.log(err);
-    res.status(500).json({
-      error: "Failed to save in DB"
-    });
+    res.status(500).json({ error: "Failed to save in DB" });
   }
 });
 
-// Get all threads
+// Get all chats belonging to logged-in user
 router.get("/thread", async (req, res) => {
   try {
-    const threads = await Thread.find({})
-      .sort({ updatedAt: -1 });
+    const threads = await Thread.find({
+      userId: req.userId,
+    }).sort({ updatedAt: -1 });
 
     res.json(threads);
-
   } catch (err) {
     console.log(err);
-    res.status(500).json({
-      error: "Failed to fetch threads"
-    });
+    res.status(500).json({ error: "Failed to fetch threads" });
   }
 });
 
-// Get a particular thread
+// Get messages of a particular chat
 router.get("/thread/:threadId", async (req, res) => {
   const { threadId } = req.params;
 
   try {
-    const thread = await Thread.findOne({ threadId });
+    const thread = await Thread.findOne({
+      threadId,
+      userId: req.userId,
+    });
 
     if (!thread) {
-      return res.status(404).json({
-        error: "Thread not found"
-      });
+      return res.status(404).json({ error: "Thread not found" });
     }
 
     res.json(thread.messages);
-
   } catch (err) {
     console.log(err);
+    res.status(500).json({ error: "Failed to fetch chat" });
+  }
+});
+
+// Rename a chat
+router.put("/thread/:threadId/rename", async (req, res) => {
+  const { threadId } = req.params;
+  const { title } = req.body;
+
+  if (typeof title !== "string" || !title.trim()) {
+    return res.status(400).json({
+      error: "Chat title cannot be empty",
+    });
+  }
+
+  try {
+    const updatedThread = await Thread.findOneAndUpdate(
+      {
+        threadId,
+        userId: req.userId,
+      },
+      {
+        $set: {
+          title: title.trim(),
+          updatedAt: new Date(),
+        },
+      },
+      {
+        returnDocument: "after",
+        runValidators: true,
+      }
+    );
+
+    if (!updatedThread) {
+      return res.status(404).json({
+        error: "Thread not found",
+      });
+    }
+
+    res.json({
+      success: true,
+      thread: updatedThread,
+    });
+  } catch (error) {
+    console.log("Rename chat error:", error);
     res.status(500).json({
-      error: "Failed to fetch chat"
+      error: "Failed to rename chat",
     });
   }
 });
 
 // Regenerate the latest AI response
-
-// Regenerate the latest AI response
 router.post("/thread/:threadId/regenerate", async (req, res) => {
   const { threadId } = req.params;
-
-  // Create controller for cancellation
   const controller = new AbortController();
 
-  // Detect frontend disconnection
   res.on("close", () => {
     if (!res.writableEnded) {
       console.log("Regenerate request disconnected. Stopping Groq...");
@@ -84,15 +123,15 @@ router.post("/thread/:threadId/regenerate", async (req, res) => {
   });
 
   try {
-    const thread = await Thread.findOne({ threadId });
+    const thread = await Thread.findOne({
+      threadId,
+      userId: req.userId,
+    });
 
     if (!thread) {
-      return res.status(404).json({
-        error: "Chat not found",
-      });
+      return res.status(404).json({ error: "Chat not found" });
     }
 
-    // Find the latest user message
     let lastUserIndex = -1;
 
     for (let i = thread.messages.length - 1; i >= 0; i--) {
@@ -110,7 +149,6 @@ router.post("/thread/:threadId/regenerate", async (req, res) => {
 
     const lastUserMessage = thread.messages[lastUserIndex];
 
-    // Generate a new response using Groq
     const assistantReply = await getGroqResponse(
       lastUserMessage.content,
       controller.signal
@@ -118,10 +156,9 @@ router.post("/thread/:threadId/regenerate", async (req, res) => {
 
     if (controller.signal.aborted) return;
 
-    // Replace the previous assistant response
     const lastMessage = thread.messages[thread.messages.length - 1];
 
-    if (lastMessage.role === "assistant") {
+    if (lastMessage?.role === "assistant") {
       lastMessage.content = assistantReply;
     } else {
       thread.messages.push({
@@ -131,19 +168,13 @@ router.post("/thread/:threadId/regenerate", async (req, res) => {
     }
 
     thread.updatedAt = new Date();
-
     await thread.save();
 
     if (!res.destroyed) {
-      res.json({
-        reply: assistantReply,
-      });
+      res.json({ reply: assistantReply });
     }
   } catch (error) {
-    if (
-      error.name === "AbortError" ||
-      controller.signal.aborted
-    ) {
+    if (error.name === "AbortError" || controller.signal.aborted) {
       console.log("Regenerate generation cancelled.");
       return;
     }
@@ -158,51 +189,7 @@ router.post("/thread/:threadId/regenerate", async (req, res) => {
   }
 });
 
-    // Generate a new response using Groq
-    const newReply = await getGroqResponse(
-      lastUserMessage.content
-    );
-
-    // Get the last message
-    const lastMessage =
-      thread.messages[thread.messages.length - 1];
-
-    // Replace the previous AI response
-    if (lastMessage && lastMessage.role === "assistant") {
-      lastMessage.content = newReply;
-    } else {
-      thread.messages.push({
-        role: "assistant",
-        content: newReply
-      });
-    }
-
-    // Update timestamp
-    thread.updatedAt = new Date();
-
-    // Save updated conversation
-    await thread.save();
-
-    res.json({
-      reply: newReply
-    });
-
-  } catch (err) {
-    console.log(err);
-
-    res.status(500).json({
-      error: "Failed to regenerate response"
-    });
-  }
-});
-
-
-
-
-
 // Edit a previous user message and regenerate AI response
-
- // Edit a previous user message and regenerate AI response
 router.put("/thread/:threadId/edit", async (req, res) => {
   const { threadId } = req.params;
   const { messageIndex, message } = req.body;
@@ -213,14 +200,12 @@ router.put("/thread/:threadId/edit", async (req, res) => {
     !message.trim()
   ) {
     return res.status(400).json({
-      error: "Invalid message details"
+      error: "Invalid message details",
     });
   }
 
-  // Create controller for this request
   const controller = new AbortController();
 
-  // Detect frontend disconnection
   res.on("close", () => {
     if (!res.writableEnded) {
       console.log("Edit request disconnected. Stopping Groq...");
@@ -229,128 +214,109 @@ router.put("/thread/:threadId/edit", async (req, res) => {
   });
 
   try {
-    const thread = await Thread.findOne({ threadId });
+    const thread = await Thread.findOne({
+      threadId,
+      userId: req.userId,
+    });
 
     if (!thread) {
       return res.status(404).json({
-        error: "Thread not found"
+        error: "Thread not found",
       });
     }
 
-    // Validate message index
     if (
       messageIndex < 0 ||
       messageIndex >= thread.messages.length
     ) {
       return res.status(400).json({
-        error: "Invalid message index"
+        error: "Invalid message index",
       });
     }
 
-    // Only user messages can be edited
     if (thread.messages[messageIndex].role !== "user") {
       return res.status(400).json({
-        error: "Only user messages can be edited"
+        error: "Only user messages can be edited",
       });
     }
 
-    // Keep messages before the edited message
-    const previousMessages = thread.messages.slice(
-      0,
-      messageIndex
-    );
+    const previousMessages = thread.messages.slice(0, messageIndex);
 
-    // Replace the edited message
     thread.messages = [
       ...previousMessages,
       {
         role: "user",
-        content: message.trim()
-      }
+        content: message.trim(),
+      },
     ];
 
-    // Save edited user message first
     await thread.save();
 
-    if (controller.signal.aborted) {
-      return;
-    }
+    if (controller.signal.aborted) return;
 
-    // Generate AI response with cancellation support
     const assistantReply = await getGroqResponse(
       message.trim(),
       controller.signal
     );
 
-    if (controller.signal.aborted) {
-      return;
-    }
+    if (controller.signal.aborted) return;
 
-    // Add new AI response
     thread.messages.push({
       role: "assistant",
-      content: assistantReply
+      content: assistantReply,
     });
 
     thread.updatedAt = new Date();
-
     await thread.save();
 
     if (!res.destroyed) {
       res.json({
         reply: assistantReply,
-        messages: thread.messages
+        messages: thread.messages,
       });
     }
-
   } catch (err) {
-    if (
-      err.name === "AbortError" ||
-      controller.signal.aborted
-    ) {
+    if (err.name === "AbortError" || controller.signal.aborted) {
       console.log("Edit generation cancelled.");
       return;
     }
 
-    console.log(err);
+    console.log("Edit route error:", err);
 
     if (!res.destroyed) {
       res.status(500).json({
-        error: "Failed to edit message"
+        error: "Failed to edit message",
       });
     }
   }
 });
 
-
-// Delete a thread
+// Delete a chat belonging to logged-in user
 router.delete("/thread/:threadId", async (req, res) => {
   const { threadId } = req.params;
 
   try {
     const deletedThread = await Thread.findOneAndDelete({
-      threadId
+      threadId,
+      userId: req.userId,
     });
 
     if (!deletedThread) {
       return res.status(404).json({
-        error: "Thread not found"
+        error: "Thread not found",
       });
     }
 
     res.status(200).json({
-      success: "Thread deleted successfully"
+      success: "Thread deleted successfully",
     });
-
   } catch (err) {
     console.log(err);
     res.status(500).json({
-      error: "Failed to delete thread"
+      error: "Failed to delete thread",
     });
   }
 });
-
-// Send message and get AI response
 
 // Send message and get AI response
 router.post("/chat", async (req, res) => {
@@ -358,14 +324,12 @@ router.post("/chat", async (req, res) => {
 
   if (!threadId || typeof message !== "string" || !message.trim()) {
     return res.status(400).json({
-      error: "Missing or invalid required fields"
+      error: "Missing or invalid required fields",
     });
   }
 
-  // Create controller for this request
   const controller = new AbortController();
 
-  // Detect when frontend disconnects
   res.on("close", () => {
     if (!res.writableEnded) {
       console.log("Frontend disconnected. Stopping Groq...");
@@ -374,74 +338,72 @@ router.post("/chat", async (req, res) => {
   });
 
   try {
-    let thread = await Thread.findOne({ threadId });
+    let thread = await Thread.findOne({
+      threadId,
+      userId: req.userId,
+    });
 
     if (!thread) {
+      // Don't allow a user to take over another user's thread ID.
+      const existingThread = await Thread.exists({ threadId });
+
+      if (existingThread) {
+        return res.status(404).json({
+          error: "Thread not found",
+        });
+      }
+
       thread = new Thread({
         threadId,
-        title: message,
+        title: message.trim(),
+        userId: req.userId,
         messages: [
           {
             role: "user",
-            content: message
-          }
-        ]
+            content: message.trim(),
+          },
+        ],
       });
     } else {
       thread.messages.push({
         role: "user",
-        content: message
+        content: message.trim(),
       });
     }
 
-    // Save user message before generating AI response
     await thread.save();
 
-    // Stop if frontend already disconnected
-    if (controller.signal.aborted) {
-      return;
-    }
+    if (controller.signal.aborted) return;
 
-    // Get response from Groq with cancellation signal
     const assistantReply = await getGroqResponse(
-      message,
+      message.trim(),
       controller.signal
     );
 
-    // Don't save AI response if request was cancelled
-    if (controller.signal.aborted) {
-      return;
-    }
+    if (controller.signal.aborted) return;
 
     thread.messages.push({
       role: "assistant",
-      content: assistantReply
+      content: assistantReply,
     });
 
     thread.updatedAt = new Date();
-
     await thread.save();
 
     if (!res.destroyed) {
-      res.json({
-        reply: assistantReply
-      });
+      res.json({ reply: assistantReply });
     }
-
   } catch (err) {
-    if (
-      err.name === "AbortError" ||
-      controller.signal.aborted
-    ) {
+    if (err.name === "AbortError" || controller.signal.aborted) {
       console.log("Groq generation cancelled.");
       return;
     }
 
-    console.log(err);
+    console.log("Chat route error:", err);
 
     if (!res.destroyed) {
       res.status(500).json({
-        error: "Something went wrong"
+        error: "Something went wrong",
       });
     }
   }

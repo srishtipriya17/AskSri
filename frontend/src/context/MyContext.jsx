@@ -9,13 +9,24 @@ import {
 import {
   getThreads,
   deleteThread,
+  renameThread,
   sendMessage as sendMessageAPI,
 } from "../api";
 
-// Create Context
 export const MyContext = createContext();
 
-// Create a new chat object
+const API_BASE_URL =
+  import.meta.env.VITE_API_BASE_URL || "http://localhost:8080/api";
+
+// Read saved user details safely
+function getStoredUser() {
+  try {
+    return JSON.parse(localStorage.getItem("user")) || null;
+  } catch {
+    return null;
+  }
+}
+
 function createChat() {
   return {
     threadId: Date.now().toString(),
@@ -26,20 +37,109 @@ function createChat() {
 
 function MyContextProvider({ children }) {
   const [theme, setTheme] = useState("light");
+
+  // Authentication states
+  const [token, setToken] = useState(
+    () => localStorage.getItem("token")
+  );
+  const [user, setUser] = useState(getStoredUser);
+
   const [chats, setChats] = useState([]);
   const [savedThreadIds, setSavedThreadIds] = useState([]);
   const [activeThreadId, setActiveThreadId] = useState(null);
-  const [isLoadingChats, setIsLoadingChats] = useState(true);
+  const [isLoadingChats, setIsLoadingChats] = useState(
+  () => Boolean(localStorage.getItem("token"))
+);
 
   const [isSending, setIsSending] = useState(false);
   const [error, setError] = useState("");
 
-  // Store the active request controller
   const abortControllerRef = useRef(null);
 
-  // Load chats from backend
+  // Register a new account
+  const register = async (name, email, password) => {
+    const response = await fetch(`${API_BASE_URL}/auth/register`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({ name, email, password }),
+    });
+
+    const data = await response.json();
+
+    if (!response.ok) {
+      throw new Error(data.message || "Registration failed");
+    }
+
+    localStorage.setItem("token", data.token);
+    localStorage.setItem("user", JSON.stringify(data.user));
+
+    setToken(data.token);
+    setUser(data.user);
+
+    return data;
+  };
+
+  // Login an existing user
+  const login = async (email, password) => {
+    const response = await fetch(`${API_BASE_URL}/auth/login`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({ email, password }),
+    });
+
+    const data = await response.json();
+
+    if (!response.ok) {
+      throw new Error(data.message || "Login failed");
+    }
+
+    localStorage.setItem("token", data.token);
+    localStorage.setItem("user", JSON.stringify(data.user));
+
+    setToken(data.token);
+    setUser(data.user);
+
+    return data;
+  };
+
+  // Logout the current user
+  const logout = () => {
+    if (abortControllerRef.current) {
+      abortControllerRef.current.abort();
+      abortControllerRef.current = null;
+    }
+
+    localStorage.removeItem("token");
+    localStorage.removeItem("user");
+
+    setToken(null);
+    setUser(null);
+
+    setChats([]);
+    setSavedThreadIds([]);
+    setActiveThreadId(null);
+
+    setIsSending(false);
+    setError("");
+  };
+
+  // Load chats only after authentication
   useEffect(() => {
     const loadChats = async () => {
+      if (!token) {
+        setChats([]);
+        setSavedThreadIds([]);
+        setActiveThreadId(null);
+        setIsLoadingChats(false);
+        return;
+      }
+
+      setIsLoadingChats(true);
+
       try {
         const savedThreads = await getThreads();
 
@@ -56,19 +156,17 @@ function MyContextProvider({ children }) {
         }
       } catch (error) {
         console.error("Error loading chats:", error);
-
-        const firstChat = createChat();
-        setChats([firstChat]);
-        setActiveThreadId(firstChat.threadId);
+        setChats([]);
+        setSavedThreadIds([]);
+        setActiveThreadId(null);
       } finally {
         setIsLoadingChats(false);
       }
     };
 
     loadChats();
-  }, []);
+  }, [token]);
 
-  // Get active chat
   const activeChat = chats.find(
     (chat) => chat.threadId === activeThreadId
   );
@@ -83,10 +181,41 @@ function MyContextProvider({ children }) {
     setError("");
   };
 
-  // Select an existing chat
+  // Select a chat
   const selectChat = (threadId) => {
     setActiveThreadId(threadId);
     setError("");
+  };
+
+  // Rename a chat
+  const renameChat = async (threadId, newTitle) => {
+    const trimmedTitle = newTitle.trim();
+
+    if (!trimmedTitle) {
+      throw new Error("Chat title cannot be empty");
+    }
+
+    const chat = chats.find(
+      (item) => item.threadId === threadId
+    );
+
+    if (!chat) return;
+
+    const existsInDatabase =
+      savedThreadIds.includes(threadId) ||
+      chat.messages?.length > 0;
+
+    if (existsInDatabase) {
+      await renameThread(threadId, trimmedTitle);
+    }
+
+    setChats((prevChats) =>
+      prevChats.map((item) =>
+        item.threadId === threadId
+          ? { ...item, title: trimmedTitle }
+          : item
+      )
+    );
   };
 
   // Delete a chat
@@ -160,7 +289,7 @@ function MyContextProvider({ children }) {
     );
   };
 
-  // Start a request and create its controller
+  // Start a request
   const startRequest = () => {
     const controller = new AbortController();
     abortControllerRef.current = controller;
@@ -177,7 +306,7 @@ function MyContextProvider({ children }) {
     }
   };
 
-  // Send a message to AI
+  // Send a message
   const sendChatMessage = async (text) => {
     const trimmedMessage = text.trim();
     const threadId = activeThreadId;
@@ -188,7 +317,6 @@ function MyContextProvider({ children }) {
 
     const controller = startRequest();
 
-    // Add user message immediately
     setChats((prevChats) =>
       prevChats.map((chat) => {
         if (chat.threadId !== threadId) return chat;
@@ -235,7 +363,6 @@ function MyContextProvider({ children }) {
           ? prevIds
           : [...prevIds, threadId]
       );
-
     } catch (err) {
       if (err.name === "AbortError") {
         console.log("AI response stopped by user.");
@@ -248,19 +375,14 @@ function MyContextProvider({ children }) {
     }
   };
 
-  // Start editing with a shared request controller
-  const startEditing = () => {
-    return startRequest();
-  };
+  const startEditing = () => startRequest();
 
-  // Stop the ongoing AI request
   const stopGenerating = () => {
     if (abortControllerRef.current) {
       abortControllerRef.current.abort();
     }
   };
 
-  // Toggle theme
   const toggleTheme = () => {
     setTheme((prevTheme) =>
       prevTheme === "light" ? "dark" : "light"
@@ -273,11 +395,22 @@ function MyContextProvider({ children }) {
         theme,
         setTheme,
         toggleTheme,
+
+        // Authentication
+        user,
+        token,
+        isAuthenticated: Boolean(token && user),
+        login,
+        register,
+        logout,
+
+        // Chat functionality
         chats,
         activeThreadId,
         isLoadingChats,
         newChat,
         selectChat,
+        renameChat,
         deleteChat,
         messages,
         setMessages,

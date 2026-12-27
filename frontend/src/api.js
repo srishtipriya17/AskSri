@@ -2,9 +2,20 @@
 const API_BASE_URL =
   import.meta.env.VITE_API_BASE_URL || "http://localhost:8080/api";
 
+// Add JWT token to request headers
+function getAuthHeaders() {
+  const token = localStorage.getItem("token");
+
+  return token
+    ? { Authorization: `Bearer ${token}` }
+    : {};
+}
+
 // Get all chats
 export async function getThreads() {
-  const response = await fetch(`${API_BASE_URL}/thread`);
+  const response = await fetch(`${API_BASE_URL}/thread`, {
+    headers: getAuthHeaders(),
+  });
 
   if (!response.ok) {
     throw new Error("Failed to load chats");
@@ -16,7 +27,10 @@ export async function getThreads() {
 // Get messages of a particular chat
 export async function getThreadMessages(threadId) {
   const response = await fetch(
-    `${API_BASE_URL}/thread/${threadId}`
+    `${API_BASE_URL}/thread/${threadId}`,
+    {
+      headers: getAuthHeaders(),
+    }
   );
 
   if (!response.ok) {
@@ -32,6 +46,7 @@ export async function sendMessage(threadId, message, signal) {
     method: "POST",
     headers: {
       "Content-Type": "application/json",
+      ...getAuthHeaders(),
     },
     body: JSON.stringify({ threadId, message }),
     signal,
@@ -48,7 +63,10 @@ export async function sendMessage(threadId, message, signal) {
 export async function deleteThread(threadId) {
   const response = await fetch(
     `${API_BASE_URL}/thread/${threadId}`,
-    { method: "DELETE" }
+    {
+      method: "DELETE",
+      headers: getAuthHeaders(),
+    }
   );
 
   if (!response.ok) {
@@ -58,7 +76,26 @@ export async function deleteThread(threadId) {
   return response.json();
 }
 
-// Regenerate the latest AI response
+// Rename a chat
+export async function renameThread(threadId, title) {
+  const response = await fetch(
+    `${API_BASE_URL}/thread/${threadId}/rename`,
+    {
+      method: "PUT",
+      headers: {
+        "Content-Type": "application/json",
+        ...getAuthHeaders(),
+      },
+      body: JSON.stringify({ title }),
+    }
+  );
+
+  if (!response.ok) {
+    throw new Error("Failed to rename chat");
+  }
+
+  return response.json();
+}
 
 // Regenerate the latest AI response
 export async function regenerateResponse(threadId, signal) {
@@ -66,6 +103,7 @@ export async function regenerateResponse(threadId, signal) {
     `${API_BASE_URL}/thread/${threadId}/regenerate`,
     {
       method: "POST",
+      headers: getAuthHeaders(),
       signal,
     }
   );
@@ -90,6 +128,7 @@ export async function editMessage(
       method: "PUT",
       headers: {
         "Content-Type": "application/json",
+        ...getAuthHeaders(),
       },
       body: JSON.stringify({ messageIndex, message }),
       signal,
